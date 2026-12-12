@@ -16,7 +16,8 @@ import { Studio } from './Studio';
 import { EditorPane, Picture } from './Editor';
 import { Library as Documents } from './Library';
 import { ArrowLeft } from 'lucide-react';
-import { api, openWorkspace, title } from './storage';
+import { Access } from './Access';
+import { openWorkspace, title } from './storage';
 import { original, localImage } from './render';
 import type { Snapshot } from './pdf.worker';
 
@@ -74,30 +75,20 @@ type Version = Revision & { created: string };
 type Library = Awaited<ReturnType<typeof openWorkspace>>;
 export default function Workspace() {
   const [library, setLibrary] = useState<Library>();
-  const [problem, setProblem] = useState('');
-  useEffect(() => {
-    let active = true;
-    openWorkspace().then(
-      (data) => {
-        if (active) setLibrary(data);
-      },
-      (e) => setProblem(String(e)),
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
-  if (!library)
-    return (
-      <div className="session-status">
-        {problem || 'Opening documents…'}
-        {problem && <button onClick={() => location.reload()}>Try again</button>}
-      </div>
-    );
-  return <Desk library={library} />;
+  return library ? (
+    <Desk library={library} leave={() => setLibrary(undefined)} />
+  ) : (
+    <Access enter={setLibrary} />
+  );
 }
-function Desk({ library }: { library: Library }) {
-  const { docs, prefix } = library;
+function Desk({ library, leave }: { library: Library; leave: () => void }) {
+  const { docs, prefix, store, identity } = library;
+  const signedIn = typeof identity !== 'string';
+  const label = signedIn
+    ? identity.email
+    : identity === 'guest'
+      ? 'Guest · Saved in this browser'
+      : 'Previous browser workspace';
   const [id, setId] = useState(localStorage.getItem(prefix + 'active-id') || '');
   const [side, toggle] = useState(window.innerWidth > 800);
   const [, refresh] = useState(0);
@@ -119,7 +110,7 @@ function Desk({ library }: { library: Library }) {
     try {
       while (pending.current.has(key)) {
         const sent = docs.get(key)!;
-        const { version } = await api<{ version: number }>('', JSON.stringify(sent));
+        const { version } = await store.save(sent);
         const latest = docs.get(key)!;
         docs.set(key, { ...latest, version });
         if (latest === sent) {
@@ -180,17 +171,33 @@ function Desk({ library }: { library: Library }) {
     }
     await flush(current.id);
     try {
-      setVersions(await api<Version[]>('/history/' + current.id));
+      setVersions(await store.history(current.id));
     } catch (e) {
       warn(String(e));
     }
   }
   async function remove(doc: Revision) {
-    const response = await fetch('/api/trupeer/' + doc.id + '/' + doc.version, { method: 'DELETE' });
-    if (!response.ok) throw Error('Could not delete. Reload before trying again.');
+    await store.remove(doc);
     docs.delete(doc.id);
     localStorage.removeItem(prefix + doc.id);
     redraw();
+  }
+  async function exit() {
+    if (pending.current.size) {
+      await Promise.all([...pending.current].map(flush));
+      if (pending.current.size) return;
+    }
+    if (signedIn) {
+      try {
+        const response = await fetch('/api/trupeer/auth/logout', { method: 'POST' });
+        if (!response.ok) throw Error();
+      } catch {
+        warn('Could not sign out. Please try again.');
+        return;
+      }
+    }
+    sessionStorage.removeItem('inkframe-mode');
+    leave();
   }
   const shots = [...(view?.markdown ?? '').matchAll(/!\[(.*?)\]\(([^ )]+)/g)].filter((m) =>
     localImage(m[2]!),
@@ -200,6 +207,10 @@ function Desk({ library }: { library: Library }) {
     <div className={'mk ' + (side ? 'mk-open' : '')}>
       {!current ? (
         <Documents
+          label={label}
+          signedIn={signedIn}
+          exit={exit}
+          saveImage={store.image}
           documents={[...docs.values()]}
           open={choose}
           create={() => create()}
@@ -255,11 +266,7 @@ function Desk({ library }: { library: Library }) {
                             [i]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
                         }
                       >
-                        {view.edits[m[2]!] ? (
-                          <Picture src={m[2]!} edit={view.edits[m[2]!]} />
-                        ) : (
-                          <img alt={m[1]} src={m[2]} />
-                        )}
+                        <Picture src={m[2]!} edit={view.edits[m[2]!]} />
                         <span>{i + 1}</span>
                       </button>
                     ))}
@@ -267,7 +274,7 @@ function Desk({ library }: { library: Library }) {
                 </>
               )}
               <div className="mk-grow" />
-              <small>Private to this browser</small>
+              <small>{label}</small>
             </aside>
           )}
           <main>
@@ -324,6 +331,7 @@ function Desk({ library }: { library: Library }) {
               </div>
             )}
             <EditorPane
+              saveImage={store.image}
               key={current.id + ':' + generation + ':' + preview?.version}
               doc={view}
               readOnly={!!preview}

@@ -37,7 +37,7 @@ import {
   SquareCode,
 } from 'lucide-react';
 import { bitmap, paint, original } from './render';
-import { api } from './storage';
+import type { SaveImage } from './storage';
 import type { Revision, Edit } from '../../shared/markup';
 import type { Snapshot } from './pdf.worker';
 const context = createContext<{ edits: Revision['edits']; open: (src: string) => void }>({
@@ -197,18 +197,19 @@ function Tools({ editor, upload }: { editor: Editor; upload: () => void }) {
   );
 }
 type Props = {
+  saveImage: SaveImage;
   doc: Revision;
   change: (md: string) => void;
   open: (src: string) => void;
   exportPdf: (s: Snapshot) => void;
   readOnly: boolean;
 };
-export function EditorPane({ doc, change, open, exportPdf, readOnly }: Props) {
+export function EditorPane({ saveImage, doc, change, open, exportPdf, readOnly }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState('');
   async function insert(files: File[], position?: number) {
     if (!editor || readOnly || !files.length) return;
-    setMessage('Uploading…');
+    setMessage('Adding image…');
     const current = editor;
     let pos = position ?? current.state.selection.from;
     const track = ({ transaction }: { transaction: import('@tiptap/pm/state').Transaction }) => {
@@ -221,7 +222,7 @@ export function EditorPane({ doc, change, open, exportPdf, readOnly }: Props) {
           throw Error('Choose PNG, JPEG or WebP up to 4 MB.');
         const source = await createImageBitmap(file);
         source.close();
-        const { src } = await api<{ src: string }>('/images', file);
+        const src = await saveImage(file);
         if (current.isDestroyed) return;
         current
           .chain()

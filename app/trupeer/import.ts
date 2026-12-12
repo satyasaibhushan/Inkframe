@@ -1,5 +1,5 @@
 import type { Revision } from '../../shared/markup';
-import { api } from './storage';
+import type { SaveImage } from './storage';
 
 const accepted = /\.(md|markdown|png|jpe?g|webp)$/i;
 const megabyte = 1024 * 1024;
@@ -43,7 +43,11 @@ async function collect(files: File[]) {
   }
   return input;
 }
-export async function importFiles(files: File[], progress: (text: string) => void) {
+export async function importFiles(
+  files: File[],
+  progress: (text: string) => void,
+  saveImage: SaveImage,
+) {
   const input = await collect(files);
   const assets = new Map<string, Blob>();
   const docs: Revision[] = [];
@@ -71,7 +75,7 @@ export async function importFiles(files: File[], progress: (text: string) => voi
         : 'image/jpeg';
     const bitmap = await createImageBitmap(asset);
     bitmap.close();
-    const { src } = await api<{ src: string }>('/images', asset.slice(0, asset.size, type));
+    const src = await saveImage(asset.slice(0, asset.size, type));
     uploaded.set(name, src);
   }
   const names = [...input.keys()].filter((name) => /\.m(?:d|arkdown)$/i.test(name));

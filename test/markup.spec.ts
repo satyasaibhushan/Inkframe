@@ -10,6 +10,7 @@ async function start(page: Page) {
     throw error;
   });
   await page.goto('/inkframe');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
   await expect(page.getByText('My documents')).toBeVisible();
   await page.locator('input[accept*=".zip"]').setInputFiles('public/inkframe-samples.zip');
   await expect(page.locator('.if-entry')).toHaveCount(3, { timeout: 20000 });
@@ -214,6 +215,7 @@ test('typed Markdown links and pipe tables survive reload', async ({ page }) => 
 test('empty library, import errors and document lifecycle', async ({ page }) => {
   await page.goto('/trupeer');
   await expect(page).toHaveURL(/inkframe$/);
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
   const input = page.locator('input[accept*=".zip"]');
   const md = (body: string) => ({
     name: 'test.md',
@@ -242,13 +244,78 @@ test('empty library, import errors and document lifecycle', async ({ page }) => 
   await expect(page.locator('.if-entry')).toHaveCount(1);
 });
 
-test('folder import resolves relative images and keeps the mobile search field readable', async ({ page }) => {
+test('folder import resolves relative images and keeps the mobile search field readable', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/inkframe');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
   await page.locator('input[webkitdirectory]').setInputFiles('public/trupeer/01-sso-onboarding-guide');
   await expect(page.locator('.mk-image canvas')).toHaveCount(3);
   await page.getByTitle('All documents').click();
   const search = page.getByPlaceholder('Search documents');
   expect(await search.evaluate((input) => input.clientWidth)).toBeGreaterThan(160);
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
+});
+
+test('guest documents and images stay local across exit and reload', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/trupeer') && !request.url().endsWith('/auth/session'))
+      requests.push(request.url());
+  });
+  await page.goto('/inkframe');
+  await page.getByText('Continue as guest').click();
+  await page.locator('input[webkitdirectory]').setInputFiles('public/trupeer/03-checkout-visual-audit');
+  await expect(page.locator('.mk-image canvas')).toHaveCount(3);
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.getByText('All documents').click();
+  await page.getByText('Exit workspace').click();
+  await page.reload();
+  await page.getByText('Continue as guest').click();
+  await page.locator('.if-entry').click();
+  await expect(page.locator('.mk-image canvas').first()).toHaveJSProperty('width', 1920);
+  await page.getByText('Export PDF').click();
+  expect(await dimensions(await download(page))).toHaveLength(3);
+  expect(requests).toEqual([]);
+});
+
+test('password accounts keep private documents across browsers', async ({ page, browser, baseURL }) => {
+  test.skip(!baseURL?.startsWith('http://127.0.0.1:'), 'Local test accounts only');
+  const email = crypto.randomUUID() + '@example.test';
+  const password = crypto.randomUUID();
+  async function credentials(tab: Page) {
+    await tab.getByLabel('Email').fill(email);
+    await tab.getByLabel('Password').fill(password);
+  }
+  await page.goto('/inkframe');
+  await page.getByText('Create an account').click();
+  await credentials(page);
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page.getByText(email)).toBeVisible();
+  const owner = (await (await page.request.get('/api/trupeer/auth/session')).json()).account.id;
+  const path = '/api/trupeer/account/' + owner;
+  const cookies = await page.context().cookies();
+  expect(cookies.some((c) => c.name === 'inkframe_session' && c.httpOnly)).toBe(true);
+  expect(cookies.some((c) => c.name === 'projects_session')).toBe(false);
+  await page.locator('input[webkitdirectory]').setInputFiles('public/trupeer/03-checkout-visual-audit');
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.getByText('All documents').click();
+  await page.getByText('Sign out').click();
+  await expect(page.getByText('Continue as guest')).toBeVisible();
+  expect((await page.request.get(path)).status()).toBe(401);
+  await page.getByText('Continue as guest').click();
+  await expect(page.getByText('My documents')).toBeVisible();
+  await expect(page.locator('.if-entry')).toHaveCount(0);
+  const other = await browser.newPage({ baseURL });
+  try {
+    await other.goto('/inkframe');
+    await credentials(other);
+    await other.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await other.locator('.if-entry').click();
+    await expect(other.locator('.mk-image canvas').first()).toHaveJSProperty('width', 1920);
+    expect((await other.request.get('/api/trupeer/account/' + crypto.randomUUID())).status()).toBe(403);
+  } finally {
+    await other.close();
+  }
 });

@@ -1,3 +1,4 @@
+import { guestImage, guestPrefix } from './guest';
 import type { Edit, Box } from '../../shared/markup';
 
 export const original: Edit = { crop: null, marks: [] };
@@ -5,10 +6,13 @@ export function full(image: { width: number; height: number }): Box {
   return { x: 0, y: 0, w: image.width, h: image.height };
 }
 export function localImage(src: string) {
-  return /^\/(trupeer\/[^/]+\/images\/|api\/trupeer\/images\/)[\w.-]+$/.test(src);
+  return /^\/(trupeer\/[^/]+\/images\/|inkframe-local\/|api\/trupeer\/(?:account\/[a-f0-9-]{36}\/)?images\/)[\w.-]+$/.test(
+    src,
+  );
 }
 export async function bitmap(src: string) {
   if (!localImage(src)) throw Error('Upload the image before exporting.');
+  if (src.startsWith(guestPrefix)) return createImageBitmap(await guestImage(src));
   const res = await fetch(src);
   if (!res.ok) throw Error('Could not load an image.');
   return createImageBitmap(await res.blob());

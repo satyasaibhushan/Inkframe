@@ -12,7 +12,7 @@ From the repository root with Docker Compose v2 or later, run
 docker compose up --build --wait
 ```
 
-Open [Inkframe on port 3770](http://127.0.0.1:3770/inkframe). The database starts empty and persists in a Docker volume. No account or external service keys are needed.
+Open [Inkframe on port 3770](http://127.0.0.1:3770/inkframe). The database starts empty and persists in a Docker volume. Create an account with an email and password to use your documents across browsers, or choose **Continue as guest**. No external service keys are needed.
 
 ## Try it
 
@@ -28,6 +28,6 @@ Start an export and keep writing. The download captures the version you exported
 
 ## Limits and checks
 
-The browser cookie identifies the workspace. Clearing it loses access. History retains 30 versions per document. Imports support local Markdown images in PNG, JPEG and WebP up to 4 MB each. Blur is a visual effect. Use synthetic data when testing.
+Guest documents, images and their history stay in IndexedDB on this browser. Clearing site data deletes them. Signing in opens a separate library and never uploads guest files. An older browser workspace can still be opened from the sign-in page while its original cookie is present. History retains 30 versions per document. Imports support local Markdown images in PNG, JPEG and WebP up to 4 MB each. Blur is a visual effect. Use synthetic data when testing.
 
 For local development, install Node 24 dependencies with `npm ci`, then run `npm run assets`, `npm run typecheck` and `npx playwright install chromium`. With the Compose app running, `npm run test:e2e` exercises imports, library actions, Markdown, image editing, pixel comparisons and twelve queued exports. Set `TEST_DATABASE_URL` to an isolated Postgres database to run the API tests with `npm test`.

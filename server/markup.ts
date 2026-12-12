@@ -1,20 +1,36 @@
 import express from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { accountGuard, authRouter } from './auth.ts';
 import { revision } from '../shared/markup.ts';
 import { pool, transaction } from './database.ts';
 import { HttpError } from './http.ts';
 
 export function markupRouter() {
   const router = express.Router();
+  const documents = express.Router();
+  const session = 'inkframe_session';
+  router.use('/auth', express.json({ limit: '16kb' }), authRouter(session));
+  router.use(
+    '/account/:owner',
+    accountGuard(session),
+    (req, res, next) => {
+      const { id } = res.locals.account;
+      if (req.params.owner !== id) throw new HttpError(403, 'Account changed. Reload to continue.');
+      // Legacy browser keys are UUIDv4. Reserve a disjoint UUID namespace for accounts.
+      res.locals.workspace = id.slice(0, 14) + '8' + id.slice(15);
+      next();
+    },
+    documents,
+  );
   router.use((req, res, next) => {
     const token = req.headers.cookie?.match(/(?:^|; *)markup=([a-f0-9-]+)(?:;|$)/)?.[1];
-    if (!z.uuid().safeParse(token).success)
+    if (!z.uuidv4().safeParse(token).success)
       throw new HttpError(401, 'Enable cookies to save documents.');
     res.locals.workspace = token;
     next();
-  });
-  router.get('/', async (_, res) => {
+  }, documents);
+  documents.get('/', async (_, res) => {
     const result = await pool.query(
       `SELECT DISTINCT ON (id) id, version, markdown, edits
       FROM markup.revisions WHERE workspace=$1 ORDER BY id, version DESC`,
@@ -22,7 +38,7 @@ export function markupRouter() {
     );
     res.json(result.rows);
   });
-  router.get('/history/:id', async (req, res) => {
+  documents.get('/history/:id', async (req, res) => {
     const result = await pool.query(
       `SELECT id, version, markdown, edits, created FROM markup.revisions
       WHERE workspace=$1 AND id=$2 ORDER BY version DESC LIMIT 30`,
@@ -30,7 +46,7 @@ export function markupRouter() {
     );
     res.json(result.rows);
   });
-  router.delete('/:id/:version', async (req, res) => {
+  documents.delete('/:id/:version', async (req, res) => {
     const id = revision.shape.id.parse(req.params.id);
     const version = z.coerce.number().int().positive().parse(req.params.version);
     const owner = res.locals.workspace;
@@ -45,7 +61,7 @@ export function markupRouter() {
     });
     res.sendStatus(204);
   });
-  router.post('/', express.json({ limit: '1mb' }), async (req, res) => {
+  documents.post('/', express.json({ limit: '1mb' }), async (req, res) => {
     const { id, markdown, edits, version } = revision.parse(req.body);
     const owner = res.locals.workspace;
     await transaction(async (db) => {
@@ -68,7 +84,7 @@ export function markupRouter() {
     });
     res.json({ version: version + 1 });
   });
-  router.post(
+  documents.post(
     '/images',
     express.raw({
       type: ['image/png', 'image/jpeg', 'image/webp'],
@@ -84,10 +100,10 @@ export function markupRouter() {
         req.get('content-type'),
         req.body,
       ]);
-      res.json({ src: '/api/trupeer/images/' + id });
+      res.json({ src: req.baseUrl + '/images/' + id });
     },
   );
-  router.get('/images/:id', async (req, res) => {
+  documents.get('/images/:id', async (req, res) => {
     const result = await pool.query(
       'SELECT mime,bytes FROM markup.images WHERE workspace=$1 AND id=$2',
       [res.locals.workspace, z.uuid().parse(req.params.id)],

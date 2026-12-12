@@ -16,7 +16,7 @@ import {
   LockKeyhole,
 } from 'lucide-react';
 import type { Revision } from '../../shared/markup';
-import { title } from './storage';
+import { title, type SaveImage } from './storage';
 import { importFiles } from './import';
 
 export function renamed(doc: Revision, name: string) {
@@ -29,6 +29,10 @@ export function renamed(doc: Revision, name: string) {
   };
 }
 type Props = {
+  saveImage: SaveImage;
+  label: string;
+  exit: () => void;
+  signedIn: boolean;
   documents: Revision[];
   open: (id: string) => void;
   create: () => void;
@@ -36,7 +40,18 @@ type Props = {
   remove: (doc: Revision) => Promise<void>;
   pending: Set<string>;
 };
-export function Library({ documents, open, create, save, remove, pending }: Props) {
+export function Library({
+  label,
+  exit,
+  signedIn,
+  saveImage,
+  documents,
+  open,
+  create,
+  save,
+  remove,
+  pending,
+}: Props) {
   const [search, query] = useState('');
   const [busy, progress] = useState('');
   const [drag, hover] = useState(false);
@@ -53,7 +68,7 @@ export function Library({ documents, open, create, save, remove, pending }: Prop
     progress('Reading files…');
     warn('');
     try {
-      const docs = await importFiles(input, progress);
+      const docs = await importFiles(input, progress, saveImage);
       docs.forEach(save);
       query('');
       if (docs.length === 1) open(docs[0]!.id);
@@ -95,8 +110,11 @@ export function Library({ documents, open, create, save, remove, pending }: Prop
         <span className="mk-grow" />
         <small>
           <LockKeyhole />
-          Private to this browser
+          {label}
         </small>
+        <button onClick={exit} disabled={!!busy}>
+          {signedIn ? 'Sign out' : 'Exit workspace'}
+        </button>
       </header>
       <div className="if-content">
         <div className="if-heading">
