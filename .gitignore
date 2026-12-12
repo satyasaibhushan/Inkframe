@@ -1,0 +1,12 @@
+node_modules/
+.next/
+dist/
+public/pdfjs/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+playwright-report/
+test-results/
+public/markup-font/
+public/inkframe-samples.zip
