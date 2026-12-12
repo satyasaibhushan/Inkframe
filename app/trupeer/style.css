@@ -985,3 +985,15 @@
     padding: 24px 5vw;
   }
 }
+
+.mk-endpoint {
+  position: absolute;
+  min-width: 14px;
+  min-height: 14px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #6746dc;
+  box-shadow: 0 0 0 1px #47359c;
+  cursor: grab;
+}

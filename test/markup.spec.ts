@@ -91,6 +91,13 @@ test('edit, reload, adjust and restore a screenshot', async ({ page }, info) => 
   }
   await draw('Rectangle', 0.2, 0.25, 0.15, 0.08);
   await draw('Ellipse', 0.4, 0.3, 0.09, 0.08);
+  await draw('Arrow', 0.65, 0.4, -0.12, 0);
+  await expect(page.locator('.mk-endpoint')).toHaveCount(2);
+  await page
+    .locator('[data-handle=resize]')
+    .dragTo(canvas, { targetPosition: { x: 0.5 * r.width, y: 0.35 * r.height } });
+  await draw('Arrow', 0.68, 0.2, 0, 0.18);
+  await expect(page.locator('.mk-endpoint')).toHaveCount(2);
   await draw('Blur', 0.25, 0.45, 0.35, 0.06);
   await draw('Text', 0.24, 0.18, 0, 0);
   await page.getByLabel('Label text').fill('Before launch');
@@ -136,6 +143,8 @@ test('edit, reload, adjust and restore a screenshot', async ({ page }, info) => 
   await info.attach('edited-export', { body: file, contentType: 'application/pdf' });
   await shot.click();
   await page.getByText('Reset crop').click();
+  await canvas.click({ position: { x: 0.68 * r.width, y: 0.3 * r.height } });
+  await expect(page.locator('.mk-endpoint')).toHaveCount(2);
   await canvas.click({ position: { x: 0.26 * r.width, y: 0.2 * r.height } });
   await expect(page.getByLabel('Label text')).toHaveValue('Before launch');
   await page.getByText('Delete', { exact: true }).click();

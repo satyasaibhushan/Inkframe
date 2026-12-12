@@ -33,6 +33,26 @@ export function paint(canvas: HTMLCanvasElement | OffscreenCanvas, image: ImageB
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = unit;
+    if (kind === 'Arrow') {
+      // Signed offsets keep the tip at the end of the drag, even for leftward arrows.
+      const length = Math.hypot(w, h);
+      const head = Math.min(unit * 6, length * 0.45);
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(h, w));
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.min(unit * 1.4, head / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(length - head * 0.65, 0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(length, 0);
+      ctx.lineTo(length - head, -head * 0.5);
+      ctx.lineTo(length - head * 0.78, 0);
+      ctx.lineTo(length - head, head * 0.5);
+      ctx.closePath();
+      ctx.fill();
+    }
     if (kind === 'Rectangle') ctx.strokeRect(x, y, w, h);
     if (kind === 'Ellipse') {
       ctx.beginPath();
